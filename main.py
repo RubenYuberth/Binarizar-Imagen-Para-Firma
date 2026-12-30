@@ -1,11 +1,14 @@
+from datetime import datetime
 from pathlib import Path
 
 import cv2
 import numpy as np
 
 CARPETA_ENTRADA = Path(__file__).resolve().parent / "entrada"
-RUTA_SALIDA = Path(__file__).resolve().parent / "salidas" / "firma.png"
+CARPETA_SALIDA = Path(__file__).resolve().parent / "salidas"
 EXTENSIONES_IMAGEN = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
+ESCALA_APERTURA = 0.005  # 0.5% del lado menor: elimina motas y detalles pequeños
+ESCALA_CIERRE = 0.004  # 0.4% del lado menor: cierra huecos y bordes del trazo
 
 
 def buscar_imagen_entrada() -> Path:
@@ -31,6 +34,32 @@ def buscar_imagen_entrada() -> Path:
     return imagenes[0]
 
 
+def ruta_salida() -> Path:
+    sello = datetime.now().strftime("%Y%m%d_%H%M%S")
+    ruta = CARPETA_SALIDA / f"firma_{sello}.png"
+    sufijo = 1
+    while ruta.exists():
+        ruta = CARPETA_SALIDA / f"firma_{sello}_{sufijo}.png"
+        sufijo += 1
+    return ruta
+
+
+def _kernel_impar(escala: float, lado_menor: int) -> int:
+    k = max(1, round(escala * lado_menor))
+    return k if k % 2 == 1 else k + 1
+
+
+def aplicar_morfologia(mascara: np.ndarray) -> tuple[np.ndarray, int, int]:
+    lado_menor = min(mascara.shape)
+    k_apertura = _kernel_impar(ESCALA_APERTURA, lado_menor)
+    k_cierre = _kernel_impar(ESCALA_CIERRE, lado_menor)
+    apertura = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_apertura, k_apertura))
+    cierre = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k_cierre, k_cierre))
+    mascara = cv2.morphologyEx(mascara, cv2.MORPH_OPEN, apertura)
+    mascara = cv2.morphologyEx(mascara, cv2.MORPH_CLOSE, cierre)
+    return mascara, k_apertura, k_cierre
+
+
 def main() -> None:
     ruta_entrada = buscar_imagen_entrada()
 
@@ -47,17 +76,27 @@ def main() -> None:
     invertida = cv2.bitwise_not(binaria)
     mascara = (invertida > 0).astype(np.uint8)
 
+    # Limpieza morfológica: apertura (detalles pequeños) y cierre (defectos del trazo)
+    mascara, k_apertura, k_cierre = aplicar_morfologia(mascara)
+    if mascara.sum() == 0:
+        raise RuntimeError(
+            "La limpieza morfológica eliminó toda la firma; reduce "
+            f"ESCALA_APERTURA ({ESCALA_APERTURA}) o ESCALA_CIERRE ({ESCALA_CIERRE})."
+        )
+    print(f"Limpieza morfológica: apertura {k_apertura}x{k_apertura}, cierre {k_cierre}x{k_cierre}")
+
     # 4) PNG BGRA: BGR = 0 (negro) en todo el lienzo, alfa opaco solo en el trazo
     rgba = np.zeros((*mascara.shape, 4), dtype=np.uint8)
     rgba[:, :, 3] = mascara * 255
 
-    RUTA_SALIDA.parent.mkdir(parents=True, exist_ok=True)
+    CARPETA_SALIDA.mkdir(parents=True, exist_ok=True)
+    ruta = ruta_salida()
     ok, buffer = cv2.imencode(".png", rgba)
     if not ok:
-        raise RuntimeError(f"No se pudo codificar el PNG: {RUTA_SALIDA}")
-    buffer.tofile(str(RUTA_SALIDA))
+        raise RuntimeError(f"No se pudo codificar el PNG: {ruta}")
+    buffer.tofile(str(ruta))
     print(f"Fotografía procesada: {ruta_entrada}")
-    print(f"PNG guardado en: {RUTA_SALIDA}")
+    print(f"PNG guardado en: {ruta}")
 
 
 if __name__ == "__main__":

@@ -10,7 +10,8 @@ Programa en Python que toma la fotografía de una firma hecha a lápiz sobre pap
 1. Toma la fotografía de la firma desde la carpeta `entrada/` del proyecto (ruta fija dentro del script).
 2. Convierte la imagen a escala de grises y la binariza con el método de Otsu.
 3. Niega la binarización: fondo = 0, firma = 1.
-4. Guarda el resultado en `salidas/firma.png` como PNG con canal alfa: el trazo de la firma queda negro y el fondo transparente.
+4. Aplica una limpieza morfológica: una **apertura** elimina motas y detalles pequeños, y un **cierre** rellena huecos y bordes irregulares del trazo. Los tamaños se escalan al lado menor de la imagen.
+5. Guarda el resultado en `salidas/firma_AAAAMMDD_HHMMSS.png` (con marca de tiempo para no sobreescribir ejecuciones anteriores) como PNG con canal alfa: el trazo de la firma queda negro y el fondo transparente.
 
 ## Requisitos
 
@@ -63,7 +64,7 @@ Programa en Python que toma la fotografía de una firma hecha a lápiz sobre pap
    uv run main.py
    ```
 
-3. El resultado queda en `salidas/firma.png`: sólo el trazo de la firma en negro sobre fondo transparente.
+3. El resultado queda en `salidas/firma_AAAAMMDD_HHMMSS.png`: sólo el trazo de la firma en negro sobre fondo transparente. Cada ejecución crea un archivo nuevo con su marca de tiempo, así no se sobreescriben resultados anteriores.
 
 ## Estructura del proyecto
 
@@ -80,4 +81,5 @@ binarizar-imagen/
 ## Notas
 
 - La ruta de entrada es fija (`entrada/` dentro del proyecto) y debe contener exactamente una imagen; el script avisa si la carpeta no existe, está vacía o hay varias imágenes.
+- La limpieza morfológica se ajusta con las constantes `ESCALA_APERTURA` y `ESCALA_CIERRE` al inicio de `main.py` (fracción del lado menor de la imagen). El script imprime los tamaños de kernel usados en cada ejecución.
 - Otsu es un umbral global: en fotografías con iluminación muy desigual pueden aparecer motas en el fondo o trazos discontinuos.
